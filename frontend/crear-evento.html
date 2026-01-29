@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Crear Evento - ArtConnects</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body class="bg-gray-100">
+    <div id="app">
+        <nav class="bg-white border-b border-gray-100 h-16 flex items-center justify-between px-8 shadow-sm">
+            <div class="flex items-center gap-8">
+                <a href="index.html" class="text-xl font-bold text-gray-800">ArtConnects</a>
+                <div class="hidden sm:flex space-x-8">
+                    <a href="index.html" class="text-gray-500 hover:text-gray-700 font-medium">Mapa</a>
+                    <a href="#" class="text-gray-900 border-b-2 border-[#D4AF37] font-medium">Crear Evento</a>
+                    <a href="perfil.html" class="text-gray-500 hover:text-gray-700 font-medium">Perfil</a>
+                </div>
+            </div>
+        </nav>
+
+        <div class="py-12">
+            <div class="max-w-5xl mx-auto sm:px-6 lg:px-8">
+                <div class="bg-[#F5F5DC] border border-[#D4AF37] shadow-lg rounded-lg p-8">
+                    
+                    <h1 class="text-2xl font-bold text-[#0B132B] mb-6">📍 Nuevo Evento</h1>
+
+                    <form @submit.prevent="guardarEvento" class="space-y-6">
+
+                        <div>
+                            <label class="block font-medium text-sm text-gray-700">Título del evento</label>
+                            <input type="text" v-model="form.titulo" required class="w-full p-2 border rounded border-gray-300">
+                        </div>
+
+                        <div>
+                            <label class="block font-medium text-sm text-gray-700">Categoría artística</label>
+                            <select v-model="form.categoria_id" class="w-full p-2 border rounded border-gray-300">
+                                <option value="">Selecciona una categoría</option>
+                                <option v-for="c in categorias" :key="c.id" :value="c.id">{{ c.nombre }}</option>
+                            </select>
+                        </div>
+
+                        <div v-if="form.categoria_id">
+                            <label class="block font-medium text-sm text-gray-700">Opciones disponibles</label>
+                            <select v-model="form.opcion_id" class="w-full p-2 border rounded border-gray-300">
+                                <option value="">Selecciona una opción</option>
+                                <option v-for="o in opcionesFiltradas" :key="o.id" :value="o.id">{{ o.nombre }}</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block font-medium text-sm text-gray-700">Descripción</label>
+                            <textarea v-model="form.descripcion" class="w-full p-2 border rounded border-gray-300"></textarea>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block font-medium text-sm text-gray-700">Fecha</label>
+                                <input type="date" v-model="form.fecha" required class="w-full p-2 border rounded border-gray-300">
+                            </div>
+                            <div>
+                                <label class="block font-medium text-sm text-gray-700">Hora inicio</label>
+                                <input type="time" v-model="form.hora_inicio" required class="w-full p-2 border rounded border-gray-300">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block font-medium text-sm text-gray-700 mb-2">Ubicación en el mapa</label>
+                            <div id="mapaEvento" class="rounded" style="height: 350px; border: 2px solid #D4AF37;"></div>
+                            <p class="text-sm text-gray-600 mt-2">Arrastra el marcador al lugar exacto.</p>
+                            
+                            <div class="grid grid-cols-2 gap-4 mt-3">
+                                <input type="text" v-model="form.latitud" readonly class="bg-gray-200 p-2 text-xs rounded">
+                                <input type="text" v-model="form.longitud" readonly class="bg-gray-200 p-2 text-xs rounded">
+                            </div>
+                        </div>
+
+                        <div class="text-right">
+                            <button type="submit" :disabled="procesando" 
+                                class="bg-[#0B132B] text-white px-6 py-2 rounded-md font-bold uppercase text-xs tracking-widest hover:bg-gray-800 disabled:opacity-25 transition">
+                                {{ procesando ? 'Guardando...' : 'Crear evento' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const token = localStorage.getItem('access_token');
+                const categorias = ref([]);
+                const todasLasOpciones = ref([]);
+                const procesando = ref(false);
+
+                const form = ref({
+                    titulo: "", descripcion: "",
+                    categoria_id: "", opcion_id: "", // Agregamos opcion_id
+                    fecha: "", hora_inicio: "",
+                    latitud: -0.1807, longitud: -78.4678
+                });
+
+                // Filtrar opciones basado en categoría seleccionada
+                const opcionesFiltradas = computed(() => {
+                    return form.value.categoria_id
+                        ? todasLasOpciones.value.filter(o => o.categoria_id == form.value.categoria_id)
+                        : [];
+                });
+
+                onMounted(async () => {
+                    if (!token) window.location.href = 'login.html';
+                    
+                    // Cargar datos del Core Service
+                    try {
+                        const [resCat, resOpt] = await Promise.all([
+                            fetch('/api/core/categorias'),
+                            fetch('/api/core/opciones')
+                        ]);
+                        categorias.value = await resCat.json();
+                        todasLasOpciones.value = await resOpt.json();
+                    } catch (e) { console.error(e); }
+
+                    initMapa();
+                });
+
+                const initMapa = () => {
+                    const map = L.map("mapaEvento").setView([-0.1807, -78.4678], 13);
+                    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(map);
+                    const marker = L.marker([-0.1807, -78.4678], { draggable: true }).addTo(map);
+                    
+                    marker.on("dragend", (e) => {
+                        const pos = e.target.getLatLng();
+                        form.value.latitud = pos.lat;
+                        form.value.longitud = pos.lng;
+                    });
+                };
+
+                const guardarEvento = async () => {
+                    procesando.value = true;
+                    try {
+                        const res = await fetch('/api/events/eventos', {
+                            method: 'POST',
+                            headers: { 
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${token}` 
+                            },
+                            body: JSON.stringify(form.value)
+                        });
+                        if (res.ok) {
+                            alert("✅ Evento creado correctamente");
+                            window.location.href = 'index.html';
+                        } else {
+                            const error = await res.json();
+                            alert("Error: " + JSON.stringify(error));
+                        }
+                    } catch (e) { alert("Error de conexión"); }
+                    procesando.value = false;
+                };
+
+                return { form, categorias, opcionesFiltradas, procesando, guardarEvento };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

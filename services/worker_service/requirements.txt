@@ -1,0 +1,4 @@
+redis
+requests
+sqlalchemy
+psycopg2-binary

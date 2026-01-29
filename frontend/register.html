@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Registro - Sistema Distribuido</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .bg-custom-dark { background-color: #0B132B; }
+        .bg-custom-beige { background-color: #F5F5DC; }
+        .border-custom-gold { border-color: #D4AF37; }
+        .text-custom-gold { color: #D4AF37; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center bg-custom-dark py-10">
+    <div class="w-full sm:max-w-md px-10 py-8 bg-custom-beige border-2 border-custom-gold shadow-lg rounded-lg">
+        
+        <h2 class="text-2xl font-bold text-center mb-6 text-[#0B132B]">Crear Cuenta</h2>
+
+        <form id="registerForm" class="space-y-4">
+            <div>
+                <label class="block font-semibold text-sm">Nombre completo</label>
+                <input type="text" id="name" required
+                       class="w-full mt-1 p-2 border rounded border-custom-gold focus:outline-none focus:ring-1 focus:ring-[#D4AF37]">
+            </div>
+
+            <div>
+                <label class="block font-semibold text-sm">Nombre de usuario</label>
+                <input type="text" id="username" required
+                       class="w-full mt-1 p-2 border rounded border-custom-gold focus:outline-none focus:ring-1 focus:ring-[#D4AF37]">
+            </div>
+
+            <div>
+                <label class="block font-semibold text-sm">Edad</label>
+                <input type="number" id="edad" min="5" max="120" required
+                       class="w-full mt-1 p-2 border rounded border-custom-gold focus:outline-none focus:ring-1 focus:ring-[#D4AF37]">
+            </div>
+
+            <div>
+                <label class="block font-semibold text-sm">Correo electrónico</label>
+                <input type="email" id="email" required
+                       class="w-full mt-1 p-2 border rounded border-custom-gold focus:outline-none focus:ring-1 focus:ring-[#D4AF37]">
+            </div>
+
+            <div>
+                <label class="block font-semibold text-sm">Contraseña</label>
+                <input type="password" id="password" required
+                       class="w-full mt-1 p-2 border rounded border-custom-gold focus:outline-none focus:ring-1 focus:ring-[#D4AF37]">
+            </div>
+
+            <div id="msg" class="text-sm hidden"></div>
+
+            <button type="submit" 
+                    class="w-full py-2 bg-[#D4AF37] text-[#0B132B] font-bold rounded hover:bg-[#b8922e] transition shadow-md">
+                Registrarse
+            </button>
+        </form>
+
+        <div class="border-t border-gray-300 mt-6 pt-4 text-center">
+            <span class="text-sm">¿Ya tienes cuenta?</span>
+            <a href="login.html" class="ml-1 text-sm text-[#D4AF37] font-bold hover:underline">Inicia sesión</a>
+        </div>
+    </div>
+
+    <script type="module">
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const msgBox = document.getElementById('msg');
+            
+            const userData = {
+                name: document.getElementById('name').value,
+                username: document.getElementById('username').value,
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value,
+                edad: parseInt(document.getElementById('edad').value),
+                rol: "user", // Valor por defecto
+                ciudad: "Quito" // Valor por defecto
+            };
+
+            try {
+                const response = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(userData)
+                });
+
+                // Dentro del fetch de registro en register.html
+                if (response.ok) {
+                    const data = await response.json();
+                    // Guardamos el token temporalmente para poder guardar los intereses
+                    localStorage.setItem('access_token', data.access_token); 
+                    msgBox.innerText = "¡Cuenta creada! Ahora cuéntanos qué te gusta...";
+                    setTimeout(() => window.location.href = 'login.html', 2000);
+                } else {
+                    const error = await response.json();
+                    msgBox.innerText = "Error: " + (error.detail || "Datos inválidos");
+                    msgBox.className = "text-red-600 text-sm block";
+                }
+            } catch (err) {
+                msgBox.innerText = "Error de conexión con el servidor";
+                msgBox.className = "text-red-600 text-sm block";
+            }
+        });
+    </script>
+</body>
+</html>

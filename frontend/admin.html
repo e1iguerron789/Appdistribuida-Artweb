@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin - Gestión de Intereses</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .bg-custom-dark { background-color: #0B132B; }
+        .bg-custom-beige { background-color: #F5F5DC; }
+        .border-custom-gold { border-color: #D4AF37; }
+        .text-custom-gold { color: #D4AF37; }
+    </style>
+</head>
+<body class="bg-custom-dark min-h-screen text-[#0B132B]">
+
+    <nav class="bg-custom-beige border-b-2 border-custom-gold shadow-md h-16 flex items-center px-8 justify-between">
+        <h1 class="text-xl font-bold">Panel Administrativo</h1>
+        <div class="flex gap-6 font-semibold">
+            <a href="index.html" class="hover:text-custom-gold transition">Ir al Mapa</a>
+            <button id="logoutBtn" class="text-red-600 hover:underline">Cerrar Sesión</button>
+        </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto mt-12 p-8 bg-custom-beige border border-custom-gold shadow-lg rounded-lg">
+        
+        <div class="flex gap-4 mb-8 border-b border-gray-300 pb-4">
+            <button onclick="switchTab('cats')" id="tabCats" class="font-bold text-custom-gold border-b-2 border-custom-gold px-4 py-2">Categorías</button>
+            <button onclick="switchTab('opts')" id="tabOpts" class="font-bold hover:text-custom-gold px-4 py-2">Opciones</button>
+        </div>
+
+        <section id="secCats">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold">Categorías de Interés</h2>
+                <button onclick="showModal('cat')" class="bg-[#0B132B] text-white px-4 py-2 rounded font-bold hover:opacity-90 transition">
+                    + Nueva Categoría
+                </button>
+            </div>
+            <table class="w-full border border-custom-gold bg-white">
+                <thead class="bg-[#D4AF37] bg-opacity-20 border-b border-custom-gold">
+                    <tr>
+                        <th class="p-3 text-left">Nombre</th>
+                        <th class="p-3 text-center">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tableCats"></tbody>
+            </table>
+        </section>
+
+        <section id="secOpts" class="hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold">Opciones de Interés</h2>
+                <button onclick="showModal('opt')" class="bg-[#0B132B] text-white px-4 py-2 rounded font-bold hover:opacity-90 transition">
+                    + Nueva Opción
+                </button>
+            </div>
+            <table class="w-full border border-custom-gold bg-white">
+                <thead class="bg-[#D4AF37] bg-opacity-20 border-b border-custom-gold">
+                    <tr>
+                        <th class="p-3 text-left">Nombre</th>
+                        <th class="p-3 text-left border-l border-custom-gold">Categoría</th>
+                        <th class="p-3 text-center border-l border-custom-gold">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tableOpts"></tbody>
+            </table>
+        </section>
+    </main>
+
+    <script type="module">
+        import { auth } from './js/auth.js';
+
+        // 1. Proteger ruta: Solo admin@gmail.com puede estar aquí
+        const token = auth.getToken();
+        if (!token) window.location.href = 'login.html';
+
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        if (payload.sub !== 'admin@gmail.com') {
+            alert("Acceso restringido a administradores");
+            window.location.href = 'index.html';
+        }
+
+        // 2. Funciones de Interfaz
+        window.switchTab = (tab) => {
+            document.getElementById('secCats').classList.toggle('hidden', tab !== 'cats');
+            document.getElementById('secOpts').classList.toggle('hidden', tab !== 'opts');
+            
+            document.getElementById('tabCats').className = tab === 'cats' ? "font-bold text-custom-gold border-b-2 border-custom-gold px-4 py-2" : "font-bold hover:text-custom-gold px-4 py-2";
+            document.getElementById('tabOpts').className = tab === 'opts' ? "font-bold text-custom-gold border-b-2 border-custom-gold px-4 py-2" : "font-bold hover:text-custom-gold px-4 py-2";
+        };
+
+        // 3. CRUD: Cargar Datos
+        async function cargarDatos() {
+            const [resCats, resOpts] = await Promise.all([
+                fetch('http://localhost:8002/categorias'),
+                fetch('http://localhost:8002/opciones')
+            ]);
+            
+            const cats = await resCats.json();
+            const opts = await resOpts.json();
+
+            // Renderizar Categorías
+            const tCats = document.getElementById('tableCats');
+            tCats.innerHTML = cats.map(c => `
+                <tr class="border-t border-custom-gold hover:bg-yellow-50 transition">
+                    <td class="p-3 font-medium">${c.nombre}</td>
+                    <td class="p-3 text-center">
+                        <button onclick="eliminar('cat', ${c.id})" class="bg-red-600 text-white px-3 py-1 rounded text-sm font-bold hover:bg-red-700">Eliminar</button>
+                    </td>
+                </tr>
+            `).join('');
+
+            // Renderizar Opciones
+            const tOpts = document.getElementById('tableOpts');
+            tOpts.innerHTML = opts.map(o => {
+                const catNombre = cats.find(c => c.id === o.categoria_id)?.nombre || 'N/A';
+                return `
+                    <tr class="border-t border-custom-gold hover:bg-yellow-50 transition">
+                        <td class="p-3 font-medium">${o.nombre}</td>
+                        <td class="p-3 border-l border-custom-gold">${catNombre}</td>
+                        <td class="p-3 text-center border-l border-custom-gold">
+                            <button onclick="eliminar('opt', ${o.id})" class="bg-red-600 text-white px-3 py-1 rounded text-sm font-bold hover:bg-red-700">Eliminar</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // 4. CRUD: Crear (Modal Prompt)
+        window.showModal = async (tipo) => {
+            const nombre = prompt(`Ingrese el nombre de la ${tipo === 'cat' ? 'categoría' : 'opción'}:`);
+            if (!nombre) return;
+
+            let body = { nombre };
+            let endpoint = 'categorias';
+
+            if (tipo === 'opt') {
+                const catId = prompt("Ingrese el ID de la categoría a la que pertenece:");
+                if (!catId) return;
+                body.categoria_id = parseInt(catId);
+                endpoint = 'opciones';
+            }
+
+            const response = await fetch(`http://localhost:8002/admin/${endpoint}`, {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify(body)
+            });
+
+            if (response.ok) cargarDatos();
+            else alert("Error al crear. Verifica los datos.");
+        };
+
+        // 5. CRUD: Eliminar
+        window.eliminar = async (tipo, id) => {
+            if (!confirm("¿Seguro que deseas eliminar este elemento?")) return;
+            const url = tipo === 'cat' ? `categorias/${id}` : `opciones/${id}`;
+            
+            await fetch(`http://localhost:8002/admin/${url}`, { 
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            cargarDatos();
+        };
+
+        document.getElementById('logoutBtn').onclick = () => auth.logout();
+        cargarDatos();
+    </script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Editar Intereses - ArtConnects</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+</head>
+<body class="bg-[#0B132B] min-h-screen font-sans">
+    
+    <div id="app" class="max-w-4xl mx-auto py-10 px-4">
+        
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-bold text-[#D4AF37]">🎭 Edita tus Intereses</h1>
+            <a href="perfil.html" class="text-gray-300 hover:text-white underline">Cancelar y volver</a>
+        </div>
+
+        <div class="bg-[#F5F5DC] rounded-lg shadow-2xl p-8 border border-[#D4AF37]">
+            
+            <div v-if="cargando" class="text-center py-10 text-gray-600 font-bold">
+                Cargando catálogo...
+            </div>
+
+            <div v-else>
+                <div v-for="cat in categorias" :key="cat.id" class="mb-8">
+                    <h3 class="text-xl font-bold text-[#0B132B] mb-4 border-b border-[#D4AF37] pb-2">
+                        {{ cat.nombre }}
+                    </h3>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <button 
+                            v-for="opt in opcionesPorCategoria(cat.id)" 
+                            :key="opt.id"
+                            @click="toggleInteres(opt.id)"
+                            :class="[
+                                'p-3 rounded-lg text-sm font-semibold transition-all border shadow-sm',
+                                esSeleccionado(opt.id) 
+                                    ? 'bg-[#0B132B] text-[#D4AF37] border-[#0B132B] ring-2 ring-[#D4AF37] scale-105' 
+                                    : 'bg-white text-gray-600 border-gray-300 hover:border-[#D4AF37] hover:text-[#0B132B]'
+                            ]"
+                        >
+                            {{ opt.nombre }}
+                            <span v-if="esSeleccionado(opt.id)" class="ml-1">✓</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-10 pt-6 border-t border-gray-300 flex justify-end items-center gap-4">
+                    <span class="text-sm text-gray-600">{{ seleccionados.length }} intereses seleccionados</span>
+                    
+                    <button 
+                        @click="guardarIntereses" 
+                        :disabled="procesando"
+                        class="bg-[#D4AF37] text-[#0B132B] px-8 py-3 rounded-lg font-bold hover:bg-[#b8922e] disabled:opacity-50 transition transform hover:scale-105 shadow-md"
+                    >
+                        {{ procesando ? 'Guardando...' : '💾 Guardar y ver Mapa' }}
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted } = Vue;
+
+        createApp({
+            setup() {
+                const token = localStorage.getItem('access_token');
+                const categorias = ref([]);
+                const opciones = ref([]);
+                const seleccionados = ref([]); // Array de IDs
+                const cargando = ref(true);
+                const procesando = ref(false);
+
+                // Filtrar opciones por categoría
+                const opcionesPorCategoria = (catId) => {
+                    return opciones.value.filter(o => o.categoria_id === catId);
+                };
+
+                // Verificar si está seleccionado
+                const esSeleccionado = (id) => seleccionados.value.includes(id);
+
+                // Activar / Desactivar
+                const toggleInteres = (id) => {
+                    if (esSeleccionado(id)) {
+                        seleccionados.value = seleccionados.value.filter(i => i !== id);
+                    } else {
+                        seleccionados.value.push(id);
+                    }
+                };
+
+                onMounted(async () => {
+                    // Verificación inicial básica
+                    if (!token) {
+                        window.location.href = 'login.html';
+                        return;
+                    }
+
+                    try {
+                        // 1. Cargar Catálogo Completo (Core Service)
+                        const [resCat, resOpt, resMisIntereses] = await Promise.all([
+                            fetch('/api/core/categorias'),
+                            fetch('/api/core/opciones'),
+                            fetch('/api/core/mis-intereses', { headers: { 'Authorization': `Bearer ${token}` }})
+                        ]);
+
+                        // --- AQUÍ ESTÁ EL ARREGLO ---
+                        // Si el servidor dice "401 Unauthorized", te expulsamos suavemente
+                        if (resMisIntereses.status === 401) {
+                            alert("Tu sesión ha caducado. Por favor ingresa de nuevo.");
+                            localStorage.removeItem('access_token'); // Limpiamos basura
+                            window.location.href = 'login.html';     // Bye bye
+                            return;
+                        }
+                        // -----------------------------
+
+                        categorias.value = await resCat.json();
+                        opciones.value = await resOpt.json();
+                        
+                        // 2. Solo intentamos leer los datos si la respuesta fue OK (Status 200)
+                        if (resMisIntereses.ok) {
+                            const misDatos = await resMisIntereses.json();
+                            // Ahora es seguro usar .map porque sabemos que es una lista válida
+                            seleccionados.value = misDatos.map(item => item.id); 
+                        } else {
+                            console.warn("No se pudieron cargar los intereses previos");
+                        }
+
+                    } catch (e) {
+                        console.error("Error cargando datos:", e);
+                    } finally {
+                        cargando.value = false;
+                    }
+                });
+
+                const guardarIntereses = async () => {
+                    procesando.value = true;
+                    try {
+                        // Enviamos la lista de IDs al backend
+                        const response = await fetch('/api/core/mis-intereses', {
+                            method: 'POST',
+                            headers: { 
+                                'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${token}`
+                            },
+                            body: JSON.stringify(seleccionados.value)
+                        });
+
+                        if (response.ok) {
+                            // REDIRECCIÓN AL MAPA AQUÍ 👇
+                            window.location.href = 'index.html'; 
+                        } else {
+                            alert("Hubo un problema al guardar.");
+                        }
+                    } catch (e) {
+                        alert("Error de conexión");
+                    }
+                    procesando.value = false;
+                };
+
+                return { 
+                    categorias, opcionesPorCategoria, 
+                    seleccionados, esSeleccionado, toggleInteres, 
+                    guardarIntereses, cargando, procesando 
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
