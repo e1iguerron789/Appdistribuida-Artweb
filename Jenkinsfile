@@ -6,7 +6,6 @@
 //   - Las pruebas usan valores falsos (tests/conftest.py), no los secretos reales del .env.
 
 def SERVICIOS = ['auth_service', 'core_service']
-RESUMEN_PRUEBAS = 'no se ejecutaron'
 
 pipeline {
     agent any
@@ -42,7 +41,7 @@ pipeline {
                 always {
                     script {
                         def t = junit allowEmptyResults: true, testResults: 'reportes/*.xml'
-                        RESUMEN_PRUEBAS = "${t.passCount} pasaron, ${t.failCount} fallaron, ${t.skipCount} omitidas (total ${t.totalCount})"
+                        env.RESUMEN_PRUEBAS = "${t.passCount} pasaron, ${t.failCount} fallaron, ${t.skipCount} omitidas (total ${t.totalCount})"
                     }
                 }
             }
@@ -59,7 +58,7 @@ pipeline {
 
 Proyecto: ${env.JOB_NAME}
 Build: #${env.BUILD_NUMBER}
-Pruebas: ${RESUMEN_PRUEBAS}
+Pruebas: ${env.RESUMEN_PRUEBAS ?: 'no se ejecutaron'}
 Duración: ${currentBuild.durationString.replace(' and counting', '')}
 Detalle: ${env.BUILD_URL}
 """
@@ -72,7 +71,7 @@ Detalle: ${env.BUILD_URL}
 
 Proyecto: ${env.JOB_NAME}
 Build: #${env.BUILD_NUMBER}
-Pruebas: ${RESUMEN_PRUEBAS}
+Pruebas: ${env.RESUMEN_PRUEBAS ?: 'no se ejecutaron'}
 Revisa la consola: ${env.BUILD_URL}console
 """
         }
