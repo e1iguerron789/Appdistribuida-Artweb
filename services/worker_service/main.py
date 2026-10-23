@@ -54,3 +54,7 @@ def procesar_evento(data):
 
 if __name__ == "__main__":
     main()
+
+
+# Error de estilo a proposito para demostrar el post failure del pipeline
+x=1
