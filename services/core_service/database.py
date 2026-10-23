@@ -13,8 +13,9 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 # En auth_service usa: schema="auth"
 # En core_service usa: schema="core"
 # En events_service usa: schema="events"
-metadata = MetaData(schema="core") # <--- ¡OJO! CAMBIA ESTO SEGÚN EL SERVICIO
+metadata = MetaData(schema="core")  # <--- ¡OJO! CAMBIA ESTO SEGÚN EL SERVICIO
 Base = declarative_base(metadata=metadata)
+
 
 def get_db():
     db = SessionLocal()

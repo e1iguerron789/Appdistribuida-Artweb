@@ -161,7 +161,7 @@
                     try {
                         const payload = JSON.parse(atob(token.split('.')[1]));
                         usuario.value = payload.sub;
-                    } catch (e) { logout(); }
+                    } catch { logout(); }
 
                     // Crear mapa
                     const map = L.map("mapaGeneral").setView([-0.1807, -78.4678], 13);

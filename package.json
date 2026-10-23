@@ -1,0 +1,14 @@
+{
+  "name": "artweb",
+  "private": true,
+  "description": "Herramientas de calidad de código del frontend de Artweb",
+  "scripts": {
+    "lint": "eslint frontend"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-html": "^8.2.1",
+    "globals": "^15.15.0"
+  }
+}

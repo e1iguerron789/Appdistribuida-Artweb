@@ -95,7 +95,7 @@
                     msgBox.innerText = "Error: " + (error.detail || "Datos inválidos");
                     msgBox.className = "text-red-600 text-sm block";
                 }
-            } catch (err) {
+            } catch {
                 msgBox.innerText = "Error de conexión con el servidor";
                 msgBox.className = "text-red-600 text-sm block";
             }

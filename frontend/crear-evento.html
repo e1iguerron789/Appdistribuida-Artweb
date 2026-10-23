@@ -159,7 +159,7 @@
                             const error = await res.json();
                             alert("Error: " + JSON.stringify(error));
                         }
-                    } catch (e) { alert("Error de conexión"); }
+                    } catch { alert("Error de conexión"); }
                     procesando.value = false;
                 };
 

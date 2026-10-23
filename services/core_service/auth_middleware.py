@@ -9,6 +9,7 @@ ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="http://localhost:8001/login")
 
+
 def get_current_user(token: str = Depends(oauth2_scheme)):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -25,6 +26,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
         return {"id": user_id, "rol": user_rol, "username": username}
     except JWTError:
         raise credentials_exception
+
 
 def get_admin_user(current_user: dict = Depends(get_current_user)):
     if current_user["rol"] != "admin":
