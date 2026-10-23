@@ -1,0 +1,6 @@
+[run]
+# Cobertura solo del código de la aplicación (sin entorno virtual ni pruebas)
+omit =
+    */.venv-ci/*
+    */venv/*
+    */tests/*
