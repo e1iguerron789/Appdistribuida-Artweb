@@ -1,0 +1,4 @@
+[flake8]
+# Estilo de código Python (PEP 8) para todos los microservicios
+max-line-length = 120
+exclude = venv,.venv-ci,__pycache__

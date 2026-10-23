@@ -3,6 +3,7 @@ from datetime import date, time
 from typing import Optional
 from geoalchemy2.shape import to_shape
 
+
 class EventoCreate(BaseModel):
     categoria_id: int
     titulo: str
@@ -11,6 +12,7 @@ class EventoCreate(BaseModel):
     hora_inicio: Optional[time] = None
     latitud: float
     longitud: float
+
 
 class EventoResponse(BaseModel):
     id: int

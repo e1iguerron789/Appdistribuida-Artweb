@@ -1,80 +1,118 @@
-// Pipeline CI de Artweb: integración con el repo privado, compilación + pruebas y notificación por correo.
-// No hay datos sensibles aquí:
-//   - El acceso a GitHub usa la credencial "github-token" configurada en el job.
-//   - El destinatario del correo sale de la variable de entorno NOTIFY_EMAIL (Manage Jenkins > System).
-//   - El servidor SMTP y su contraseña se configuran en Manage Jenkins > System > E-mail Notification.
-//   - Las pruebas usan valores falsos (tests/conftest.py), no los secretos reales del .env.
+// Pipeline de entrega continua de Artweb (Multibranch Pipeline).
+//
+// Estrategia de ramas: feature/* -> develop -> main
+//   feature/*  Build, calidad de código y pruebas (feedback rápido)
+//   develop    + cobertura de pruebas y análisis de seguridad
+//   main       + entrega (paquete de release versionado)
+//
+// La lógica reutilizable está en ci/pipeline.groovy.
+// No hay datos sensibles aquí: el token de GitHub es la credencial "github-token",
+// el destinatario del correo es la variable NOTIFY_EMAIL de Jenkins, y las pruebas
+// usan valores falsos (tests/conftest.py).
 
-def SERVICIOS = ['auth_service', 'core_service']
+def ci
+def SERVICIOS = ['auth_service', 'core_service', 'events_service', 'worker_service']
+def SERVICIOS_CON_PRUEBAS = ['auth_service', 'core_service']
 
 pipeline {
     agent any
 
     options {
         skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        parallelsAlwaysFailFast()
+        timeout(time: 30, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
+    environment {
+        // Cache compartida entre builds y ramas: los paquetes se descargan una sola vez
+        PIP_CACHE_DIR = "${env.JENKINS_HOME}\\caches\\pip"
+        NPM_CONFIG_CACHE = "${env.JENKINS_HOME}\\caches\\npm"
+    }
+
     stages {
-        stage('1. Integración repo privado') {
+        stage('Checkout') {
             steps {
-                checkout scm
-                bat 'git log -1 --pretty=format:"Commit: %%h - %%s (%%an)"'
+                script {
+                    def scmVars = checkout scm
+                    env.GIT_COMMIT = scmVars.GIT_COMMIT
+                    env.GIT_URL = scmVars.GIT_URL
+                    ci = load 'ci/pipeline.groovy'
+                    ci.notificarGitHub('pending', "Build #${env.BUILD_NUMBER} en ejecución")
+                }
             }
         }
 
-        stage('2. Compilación y pruebas') {
+        stage('Build') {
             steps {
                 script {
-                    for (svc in SERVICIOS) {
-                        dir("services/${svc}") {
-                            echo "===== ${svc} ====="
-                            bat 'python -m venv .venv-ci'
-                            bat '.venv-ci\\Scripts\\python -m pip install -q --disable-pip-version-check -r requirements.txt pytest httpx'
-                            bat '.venv-ci\\Scripts\\python -m compileall -q -x "\\.venv-ci" .'
-                            bat ".venv-ci\\Scripts\\python -m pytest tests -v -p no:warnings --junitxml=..\\..\\reportes\\${svc}.xml"
-                        }
+                    ci.enParalelo(SERVICIOS) { svc ->
+                        ci.prepararEntorno(svc)
+                        ci.compilar(svc)
+                    }
+                }
+            }
+        }
+
+        stage('Calidad de código') {
+            steps {
+                script {
+                    def ramas = ci.ramasPorServicio(SERVICIOS, 'flake8 ') { svc -> ci.lintPython(svc) }
+                    ramas['ESLint frontend'] = { ci.lintFrontend() }
+                    parallel ramas
+                }
+            }
+        }
+
+        stage('Pruebas unitarias') {
+            steps {
+                script {
+                    ci.limpiarReportes()
+                    ci.enParalelo(SERVICIOS_CON_PRUEBAS) { svc ->
+                        ci.pruebas(svc, ci.esRamaPrincipal())
                     }
                 }
             }
             post {
                 always {
-                    script {
-                        def t = junit allowEmptyResults: true, skipPublishingChecks: true, testResults: 'reportes/*.xml'
-                        env.RESUMEN_PRUEBAS = "${t.passCount} pasaron, ${t.failCount} fallaron, ${t.skipCount} omitidas (total ${t.totalCount})"
-                    }
+                    script { ci.publicarResultados() }
                 }
+            }
+        }
+
+        stage('Seguridad (Bandit)') {
+            when { anyOf { branch 'develop'; branch 'main' } }
+            steps {
+                script {
+                    ci.enParalelo(SERVICIOS) { svc -> ci.seguridad(svc) }
+                }
+            }
+        }
+
+        stage('Entrega') {
+            when { branch 'main' }
+            steps {
+                script { ci.empaquetarRelease() }
             }
         }
     }
 
-    // 3. Notificación por correo (éxito o fallo)
     post {
+        always {
+            script {
+                if (ci) { ci.enviarCorreo() }
+            }
+        }
         success {
-            mail to: "${env.NOTIFY_EMAIL}",
-                 charset: 'UTF-8',
-                 subject: "✅ ÉXITO: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
-                 body: """El pipeline terminó correctamente.
-
-Proyecto: ${env.JOB_NAME}
-Build: #${env.BUILD_NUMBER}
-Pruebas: ${env.RESUMEN_PRUEBAS ?: 'no se ejecutaron'}
-Duración: ${currentBuild.durationString.replace(' and counting', '')}
-Detalle: ${env.BUILD_URL}
-"""
+            script {
+                if (ci) { ci.notificarGitHub('success', "Pipeline OK: ${env.RESUMEN_PRUEBAS}") }
+            }
         }
         failure {
-            mail to: "${env.NOTIFY_EMAIL}",
-                 charset: 'UTF-8',
-                 subject: "❌ FALLO: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
-                 body: """El pipeline falló.
-
-Proyecto: ${env.JOB_NAME}
-Build: #${env.BUILD_NUMBER}
-Pruebas: ${env.RESUMEN_PRUEBAS ?: 'no se ejecutaron'}
-Revisa la consola: ${env.BUILD_URL}console
-"""
+            script {
+                if (ci) { ci.notificarGitHub('failure', "Pipeline falló en el build #${env.BUILD_NUMBER}") }
+            }
         }
     }
 }
-
