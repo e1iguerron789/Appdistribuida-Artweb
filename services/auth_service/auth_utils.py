@@ -1,3 +1,4 @@
+import os
 from passlib.context import CryptContext
 from datetime import datetime, timedelta
 from jose import jwt
@@ -7,9 +8,9 @@ from jose import jwt
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # 2. Configuración del Token JWT
-SECRET_KEY = "mi_llave_secreta_para_el_sistema_distribuido_2026"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
+SECRET_KEY = os.environ["SECRET_KEY"]
+ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 
 # --- FUNCIONES DE CONTRASEÑA ---
 def get_password_hash(password: str):

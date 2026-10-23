@@ -8,7 +8,7 @@ services:
     restart: always
     environment:
       POSTGRES_USER: admin
-      POSTGRES_PASSWORD: password123
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: sistema_db
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -36,7 +36,8 @@ services:
       db_distribuida:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://admin:password123@db_distribuida:5432/sistema_db
+      DATABASE_URL: ${DATABASE_URL}
+      SECRET_KEY: ${SECRET_KEY}
 
   core_service:
     build: ./services/core_service
@@ -46,7 +47,8 @@ services:
     depends_on:
       - db_distribuida
     environment:
-      DATABASE_URL: postgresql://admin:password123@db_distribuida:5432/sistema_db
+      DATABASE_URL: ${DATABASE_URL}
+      SECRET_KEY: ${SECRET_KEY}
 
   events_service:
     build: ./services/events_service
@@ -57,7 +59,8 @@ services:
       - db_distribuida
       - redis_broker
     environment:
-      DATABASE_URL: postgresql://admin:password123@db_distribuida:5432/sistema_db
+      DATABASE_URL: ${DATABASE_URL}
+      SECRET_KEY: ${SECRET_KEY}
       REDIS_HOST: redis_broker
 
   # ✅ CORREGIDO: Ahora está al mismo nivel que los otros servicios (sin espacios extra)
@@ -68,8 +71,7 @@ services:
       - redis_broker
       - db_distribuida
     environment:
-      # Corregida la contraseña a 'password123' para coincidir con la DB
-      DATABASE_URL: postgresql://admin:password123@db_distribuida:5432/sistema_db
+      DATABASE_URL: ${DATABASE_URL}
       REDIS_HOST: redis_broker
 
   # --- FRONTEND & GATEWAY ---

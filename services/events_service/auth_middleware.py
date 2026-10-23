@@ -1,10 +1,11 @@
+import os
 from fastapi import HTTPException, Depends, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt
 
 # Usa la misma llave que en el Auth Service
-SECRET_KEY = "mi_llave_secreta_para_el_sistema_distribuido_2026"
-ALGORITHM = "HS256"
+SECRET_KEY = os.environ["SECRET_KEY"]
+ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="http://localhost:8001/login")
 

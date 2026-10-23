@@ -3,9 +3,8 @@ from sqlalchemy import create_engine, MetaData
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
-# Ahora lee la variable de entorno que pusimos en el docker-compose
-# Si no la encuentra, usa localhost (solo por si acaso corres fuera de docker)
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://admin:password123@localhost:5432/sistema_db")
+# Lee la variable de entorno (definida en .env / docker-compose). Sin valor por defecto a propósito.
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 engine = create_engine(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
