@@ -40,7 +40,7 @@ pipeline {
             post {
                 always {
                     script {
-                        def t = junit allowEmptyResults: true, testResults: 'reportes/*.xml'
+                        def t = junit allowEmptyResults: true, skipPublishingChecks: true, testResults: 'reportes/*.xml'
                         env.RESUMEN_PRUEBAS = "${t.passCount} pasaron, ${t.failCount} fallaron, ${t.skipCount} omitidas (total ${t.totalCount})"
                     }
                 }
