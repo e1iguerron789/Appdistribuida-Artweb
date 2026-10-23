@@ -1,15 +1,15 @@
 import redis
 import json
 import time
-import sys
 
 # Configuración
 REDIS_HOST = 'redis_broker'
 CHANNEL = 'nuevos_eventos'
 
+
 def main():
     print("👷 WORKER SERVICE INICIADO: Esperando trabajos...", flush=True)
-    
+
     # Intentar conectar a Redis (con reintentos por si Redis tarda en subir)
     r = None
     while True:
@@ -37,18 +37,20 @@ def main():
             except Exception as e:
                 print(f"❌ Error procesando mensaje: {e}", flush=True)
 
+
 def procesar_evento(data):
     print("\n" + "="*40, flush=True)
-    print(f"⚡ ¡NUEVO EVENTO DETECTADO! ⚡", flush=True)
+    print("⚡ ¡NUEVO EVENTO DETECTADO! ⚡", flush=True)
     print(f"📝 Título: {data['titulo']}", flush=True)
     print(f"📍 Ubicación: {data['ubicacion']}", flush=True)
-    
+
     # AQUÍ SIMULAMOS LA LÓGICA PESADA
     print("🔍 Buscando usuarios interesados en la DB (Simulado)...", flush=True)
-    time.sleep(2) # Simulamos que tarda 2 segundos procesando
-    print(f"📧 Enviando emails a 150 usuarios cercanos...", flush=True)
+    time.sleep(2)  # Simulamos que tarda 2 segundos procesando
+    print("📧 Enviando emails a 150 usuarios cercanos...", flush=True)
     print("✅ Notificaciones enviadas.", flush=True)
     print("="*40 + "\n", flush=True)
+
 
 if __name__ == "__main__":
     main()

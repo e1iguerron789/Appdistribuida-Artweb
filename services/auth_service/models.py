@@ -3,11 +3,12 @@ from sqlalchemy.sql import func
 import enum
 
 from database import Base
-from sqlalchemy import Column, Integer, String, Enum, DateTime
-# ... resto del código
+
+
 class UserRole(str, enum.Enum):
     user = "user"
     admin = "admin"
+
 
 class User(Base):
     __tablename__ = "users"
