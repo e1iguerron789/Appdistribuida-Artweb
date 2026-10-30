@@ -1,0 +1,194 @@
+version: 2.1
+
+# ===== Modularidad: entornos reutilizables (equivale a "agent") =====
+executors:
+  python:
+    docker:
+      - image: cimg/python:3.13      # misma versión de Python que usaba Jenkins
+  node:
+    docker:
+      - image: cimg/node:lts
+
+# ===== Modularidad: pasos reutilizables (equivale a ci/pipeline.groovy) =====
+commands:
+  preparar-entorno:
+    description: Restaura el entorno virtual desde la caché o lo crea si las dependencias cambiaron
+    parameters:
+      svc: {type: string}
+    steps:
+      - restore_cache:
+          key: venv-v1-<< parameters.svc >>-{{ checksum "services/<< parameters.svc >>/requirements.txt" }}-{{ checksum "ci/requirements-ci.txt" }}
+      - run:
+          name: Instalar dependencias de << parameters.svc >>
+          working_directory: services/<< parameters.svc >>
+          command: |
+            if [ -d .venv-ci ]; then
+              echo "[cache] HIT << parameters.svc >>: se reutiliza el entorno virtual"
+            else
+              echo "[cache] MISS << parameters.svc >>: se instala el entorno"
+              python -m venv .venv-ci
+              .venv-ci/bin/pip install -q --disable-pip-version-check -r requirements.txt -r ../../ci/requirements-ci.txt
+            fi
+      - save_cache:
+          key: venv-v1-<< parameters.svc >>-{{ checksum "services/<< parameters.svc >>/requirements.txt" }}-{{ checksum "ci/requirements-ci.txt" }}
+          paths:
+            - services/<< parameters.svc >>/.venv-ci
+
+  notificar:
+    description: Envía un correo con el estado del job por el SMTP de Gmail
+    parameters:
+      estado: {type: string}
+      cuando: {type: enum, enum: [on_success, on_fail, always]}
+    steps:
+      - run:
+          name: Notificar por correo (<< parameters.estado >>)
+          when: << parameters.cuando >>
+          command: |
+            printf 'From: CircleCI Artweb <%s>\r\nTo: %s\r\nSubject: [%s] %s - %s (pipeline #%s)\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nResultado: %s\r\nRama: %s\r\nJob: %s\r\nCommit: %s\r\nDetalle: https://app.circleci.com/pipelines/workflows/%s\r\n' \
+              "$GMAIL_USER" "$NOTIFY_EMAIL" "<< parameters.estado >>" "$CIRCLE_PROJECT_REPONAME" "$CIRCLE_BRANCH" "<< pipeline.number >>" \
+              "<< parameters.estado >>" "$CIRCLE_BRANCH" "$CIRCLE_JOB" "${CIRCLE_SHA1:0:7}" "$CIRCLE_WORKFLOW_ID" > correo.txt
+            curl -sS --ssl-reqd --url "smtp://smtp.gmail.com:587" \
+              --user "$GMAIL_USER:$GMAIL_APP_PASSWORD" \
+              --mail-from "$GMAIL_USER" --mail-rcpt "$NOTIFY_EMAIL" --upload-file correo.txt
+
+# ===== Jobs (equivalen a las etapas) =====
+jobs:
+  build:
+    executor: python
+    parameters:
+      svc: {type: string}
+    steps:
+      - checkout
+      - preparar-entorno: {svc: << parameters.svc >>}
+      - run:
+          name: Compilar << parameters.svc >>
+          working_directory: services/<< parameters.svc >>
+          command: .venv-ci/bin/python -m compileall -q -x "\.venv-ci" .
+      - notificar: {estado: FAILED, cuando: on_fail}
+
+  flake8:
+    executor: python
+    parameters:
+      svc: {type: string}
+    steps:
+      - checkout
+      - preparar-entorno: {svc: << parameters.svc >>}
+      - run:
+          name: flake8 << parameters.svc >>
+          working_directory: services/<< parameters.svc >>
+          command: .venv-ci/bin/python -m flake8 --config ../../.flake8 .
+      - notificar: {estado: FAILED, cuando: on_fail}
+
+  eslint:
+    executor: node
+    steps:
+      - checkout
+      - restore_cache:
+          key: node-v1-{{ checksum "package-lock.json" }}
+      - run:
+          name: Instalar dependencias de npm
+          command: |
+            if [ -d node_modules ]; then echo "[cache] HIT frontend"; else echo "[cache] MISS frontend"; npm ci --no-fund --no-audit; fi
+      - save_cache:
+          key: node-v1-{{ checksum "package-lock.json" }}
+          paths: [node_modules]
+      - run: {name: ESLint frontend, command: npx eslint frontend}
+      - notificar: {estado: FAILED, cuando: on_fail}
+
+  pruebas:
+    executor: python
+    parameters:
+      svc: {type: string}
+    steps:
+      - checkout
+      - preparar-entorno: {svc: << parameters.svc >>}
+      - run:
+          name: pytest << parameters.svc >>
+          working_directory: services/<< parameters.svc >>
+          command: |
+            COV=""
+            if [ "$CIRCLE_BRANCH" = "develop" ] || [ "$CIRCLE_BRANCH" = "main" ]; then
+              COV="--cov=. --cov-config=../../.coveragerc --cov-report=term"
+            fi
+            .venv-ci/bin/python -m pytest tests -v -p no:warnings $COV --junitxml=../../reportes/<< parameters.svc >>/junit.xml
+      - store_test_results: {path: reportes}
+      - notificar: {estado: FAILED, cuando: on_fail}
+
+  bandit:
+    executor: python
+    parameters:
+      svc: {type: string}
+    steps:
+      - checkout
+      - preparar-entorno: {svc: << parameters.svc >>}
+      - run:
+          name: Bandit << parameters.svc >>
+          working_directory: services/<< parameters.svc >>
+          command: .venv-ci/bin/python -m bandit -r . -x ".venv-ci,venv,tests" -ll
+      - notificar: {estado: FAILED, cuando: on_fail}
+
+  entrega:
+    executor: python
+    steps:
+      - checkout
+      - run:
+          name: Generar paquete de release
+          command: |
+            printf "Pipeline: %s\nRama: %s\nCommit: %s\n" "<< pipeline.number >>" "$CIRCLE_BRANCH" "$CIRCLE_SHA1" > VERSION.txt
+            mkdir -p release
+            tar -czf release/artweb-release-<< pipeline.number >>.tar.gz \
+              --exclude=.venv-ci --exclude=venv --exclude=tests --exclude=__pycache__ \
+              VERSION.txt docker-compose.yml .env.example services frontend infra
+      - store_artifacts: {path: release}
+      - notificar: {estado: FAILED, cuando: on_fail}
+
+  notificar-exito:
+    executor: python
+    steps:
+      - notificar: {estado: SUCCESS, cuando: on_success}
+
+# ===== Workflow: orden, paralelismo y ejecución selectiva =====
+workflows:
+  artweb:
+    jobs:
+      - build:
+          name: build-<< matrix.svc >>
+          matrix:
+            parameters:
+              svc: [auth_service, core_service, events_service, worker_service]
+      - eslint
+      - flake8:
+          name: flake8-<< matrix.svc >>
+          requires: [build]
+          matrix:
+            parameters:
+              svc: [auth_service, core_service, events_service, worker_service]
+      - pruebas:
+          name: pruebas-<< matrix.svc >>
+          requires: [flake8, eslint]
+          matrix:
+            parameters:
+              svc: [auth_service, core_service]
+      - bandit:
+          name: bandit-<< matrix.svc >>
+          requires: [pruebas]
+          matrix:
+            parameters:
+              svc: [auth_service, core_service, events_service, worker_service]
+          filters: {branches: {only: [develop, main]}}
+      - entrega:
+          requires: [bandit]
+          filters: {branches: {only: main}}
+      # Un solo correo de éxito al final, según la rama
+      - notificar-exito:
+          name: exito-feature
+          requires: [pruebas]
+          filters: {branches: {ignore: [develop, main]}}
+      - notificar-exito:
+          name: exito-develop
+          requires: [bandit]
+          filters: {branches: {only: develop}}
+      - notificar-exito:
+          name: exito-main
+          requires: [entrega]
+          filters: {branches: {only: main}}
